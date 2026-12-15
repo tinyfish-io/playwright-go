@@ -161,7 +161,7 @@ func (c *connection) Dispatch(msg *message) {
 	object, _ := c.objects.Load(msg.GUID)
 	if method == "__create__" {
 		_, err := c.createRemoteObject(
-			object, msg.Params["type"].(string), msg.Params["guid"].(string), msg.Params["initializer"],
+			msg.GUID, msg.Params["type"].(string), msg.Params["guid"].(string), msg.Params["initializer"],
 		)
 		if err != nil {
 			// Critical: object creation failure indicates corrupted protocol state
@@ -209,7 +209,11 @@ func (c *connection) LocalUtils() *localUtilsImpl {
 	return c.localUtils
 }
 
-func (c *connection) createRemoteObject(parent *channelOwner, objectType string, guid string, initializer any) (any, error) {
+func (c *connection) createRemoteObject(parentGuid string, objectType string, guid string, initializer any) (any, error) {
+	parent, ok := c.objects.Load(parentGuid)
+	if !ok {
+		return nil, fmt.Errorf("cannot find parent object %s to create %s", parentGuid, guid)
+	}
 	resolved, err := c.replaceGuidsWithChannels(initializer)
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve initializer for %s (guid=%s): %w", objectType, guid, err)
