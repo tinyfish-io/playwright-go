@@ -182,13 +182,12 @@ func (p *pageImpl) InnerHTML(selector string, options ...PageInnerHTMLOptions) (
 }
 
 func (p *pageImpl) Opener() (Page, error) {
-	channel := p.initializer["opener"]
-	channelOwner := fromNullableChannel(channel)
-	if channelOwner == nil {
-		// not a popup page
+	ch, ok := p.initializer["opener"].(*channel)
+	if !ok {
+		// not a popup page, or the opener is not a bound object
 		return nil, nil
 	}
-	opener := channelOwner.(*pageImpl)
+	opener := ch.object.(*pageImpl)
 	if opener.IsClosed() {
 		// Opener has been closed; upstream returns null in this case.
 		return nil, nil
