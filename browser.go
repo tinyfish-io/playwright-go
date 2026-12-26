@@ -26,7 +26,8 @@ func (b *browserImpl) BrowserType() BrowserType {
 func (b *browserImpl) IsConnected() bool {
 	b.RLock()
 	defer b.RUnlock()
-	return b.isConnected
+	// Only ConnectRemote marks its browser when the connection closes.
+	return b.isConnected && b.connection.closedError.Get() == nil
 }
 
 func (b *browserImpl) NewContext(options ...BrowserNewContextOptions) (BrowserContext, error) {
