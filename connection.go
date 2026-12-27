@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -73,16 +74,26 @@ func (c *connection) Start() (*Playwright, error) {
 }
 
 // pollOnce reads and dispatches a single message. It returns false when the
-// transport is closed or errors, signalling the receive loop to stop. It is
-// also called re-entrantly from waitResult to drain replies for a blocking
-// call made on the dispatch goroutine itself (see waitResult).
-func (c *connection) pollOnce() bool {
+// transport is closed or errors, or the dispatch panics, signalling the receive
+// loop to stop. It is also called re-entrantly from waitResult to drain replies
+// for a blocking call made on the dispatch goroutine itself (see waitResult).
+func (c *connection) pollOnce() (ok bool) {
 	msg, err := c.transport.Poll()
 	if err != nil {
 		_ = c.transport.Close()
 		c.cleanup(err)
 		return false
 	}
+	// A panic here would end the process. The object graph may be half
+	// updated, so this connection closes.
+	defer func() {
+		if p := recover(); p != nil {
+			logger.Error("Dispatch panicked", "panic", p, "stack", string(debug.Stack()))
+			// Cleanup first: Close can wait on the peer, pending calls must not.
+			c.cleanup(fmt.Errorf("panic while dispatching a message: %v", p))
+			_ = c.transport.Close()
+		}
+	}()
 	c.Dispatch(msg)
 	return true
 }
